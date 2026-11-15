@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Controller, Get, Post, Body, Param, ParseUUIDPipe, Query, UseGuards, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Controller, Get, Patch, Post, Body, Param, ParseUUIDPipe, Query, UseGuards, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client';
 
 import { z } from 'zod';
@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SettlementService } from './settlement.service';
 
 const createSchema = z.object({ trainerId: z.uuid().optional(), startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), participantIds: z.array(z.uuid()).min(1).max(12), memberParticipantIds: z.array(z.uuid()).max(12).default([]), paymentMethod: z.enum(['FREE_TRAINING','CASH','CARD','BANK_TRANSFER']).default('CASH'), priceCents: z.number().int().min(0).optional(), capacity: z.number().int().min(1).max(12).default(1) });
+const updateSchema = z.object({ startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), trainerId: z.uuid().nullable().optional() });
 const cancellationSchema = z.object({ reason: z.string().trim().max(500).optional() });
 
 @Controller('reservations')
@@ -89,25 +90,29 @@ export class ReservationsController {
       if (memberParticipantIds.length !== data.memberParticipantIds.length || memberParticipantIds.some((id) => !participantIds.includes(id))) {
         throw new BadRequestException('Member status can only be applied once to a selected client.');
       }
-      const participants = await tx.profile.findMany({ where: { id: { in: participantIds }, role: 'CLIENT' }, select: { id: true } });
+      const participants = await tx.profile.findMany({ where: { id: { in: participantIds }, role: 'CLIENT' }, select: { id: true, clientHourlyRateCents: true } });
       if (participants.length !== participantIds.length || participants.length > data.capacity) throw new BadRequestException('Selected clients are invalid or exceed the reservation capacity.');
       if (memberParticipantIds.length) {
         const membershipDay = new Date(Date.UTC(startsAt.getUTCFullYear(), startsAt.getUTCMonth(), startsAt.getUTCDate()));
         const eligibleMemberships = await tx.membership.findMany({ where: { profileId: { in: memberParticipantIds }, status: 'ACTIVE', validFrom: { lte: membershipDay }, OR: [{ validUntil: null }, { validUntil: { gte: membershipDay } }] }, select: { profileId: true } });
         if (eligibleMemberships.length !== memberParticipantIds.length) throw new BadRequestException('Selected client membership is not active on the reservation date.');
       }
-      if (data.trainerId) {
-        const trainer = await tx.profile.findFirst({ where: { id: data.trainerId, role: { in: ['TRAINER', 'ADMIN'] } }, select: { id: true } });
-        if (!trainer) throw new BadRequestException('Selected trainer was not found.');
-      }
-
+      const trainer = data.trainerId
+        ? await tx.profile.findFirst({ where: { id: data.trainerId, role: { in: ['TRAINER', 'ADMIN'] } }, select: { id: true, trainerRateCents: true } })
+        : null;
+      if (data.trainerId && !trainer) throw new BadRequestException('Selected trainer was not found.');
       const settings = await tx.clubSettings.findUnique({ where: { id: 1 } });
-      const billedHourlyRate = participants[0]?.id
-        ? (await tx.profile.findUnique({ where: { id: participants[0].id }, select: { clientHourlyRateCents: true } }))?.clientHourlyRateCents ?? settings?.defaultHourlyRateCents ?? 0
-        : settings?.defaultHourlyRateCents ?? 0;
-      const calculatedPriceCents = data.paymentMethod === 'CASH'
-        ? Math.round(billedHourlyRate * duration / 60)
-        : data.priceCents ?? 0;
+      const trainerHourlyRate = trainer?.trainerRateCents ?? settings?.defaultTrainerRateCents ?? 0;
+      const participantPrices = new Map(participants.map((participant) => {
+        const hourlyRate = memberParticipantIds.includes(participant.id)
+          ? trainerHourlyRate
+          : participant.clientHourlyRateCents ?? settings?.defaultHourlyRateCents ?? 0;
+        const priceCents = data.paymentMethod === 'CASH'
+          ? Math.round(hourlyRate * duration / 60)
+          : data.paymentMethod === 'FREE_TRAINING' ? 0 : data.priceCents ?? 0;
+        return [participant.id, priceCents] as const;
+      }));
+      const calculatedPriceCents = [...participantPrices.values()].reduce((sum, price) => sum + price, 0);
       if (data.paymentMethod === 'FREE_TRAINING') {
         for (const participant of participants) {
           const credit = await tx.trainingCredit.findUnique({ where: { profileId: participant.id } });
@@ -116,7 +121,74 @@ export class ReservationsController {
           if (hold.count !== 1) throw new ConflictException('Training credit changed while this reservation was being created.');
         }
       }
-      return tx.reservation.create({ data: { trainerId: data.trainerId, startsAt, endsAt, paymentMethod: data.paymentMethod, priceCents: calculatedPriceCents, capacity: data.capacity, createdBy: user.id, participants: { create: participants.map(({ id }) => ({ profileId: id, memberPricingApplied: memberParticipantIds.includes(id), priceCents: calculatedPriceCents, creditUsed: data.paymentMethod === 'FREE_TRAINING', creditMinutes: data.paymentMethod === 'FREE_TRAINING' ? duration : 0 })) } }, include: { trainer: { select: { id: true, fullName: true } }, participants: { include: { profile: { select: { id: true, fullName: true } } } } } });
+      return tx.reservation.create({ data: { trainerId: data.trainerId, startsAt, endsAt, paymentMethod: data.paymentMethod, priceCents: calculatedPriceCents, capacity: data.capacity, createdBy: user.id, participants: { create: participants.map(({ id }) => ({ profileId: id, memberPricingApplied: memberParticipantIds.includes(id), priceCents: participantPrices.get(id) ?? 0, creditUsed: data.paymentMethod === 'FREE_TRAINING', creditMinutes: data.paymentMethod === 'FREE_TRAINING' ? duration : 0 })) } }, include: { trainer: { select: { id: true, fullName: true } }, participants: { include: { profile: { select: { id: true, fullName: true } } } } } });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw new ConflictException('Another reservation changed at the same time. Please retry.');
+      }
+      throw error;
+    }
+  }
+
+  @Patch(':id')
+  @Roles('OWNER', 'ADMIN', 'TRAINER')
+  async update(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() user: AuthenticatedUser) {
+    const parsed = updateSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((issue) => issue.message).join('; '));
+    const data = parsed.data;
+    const startsAt = new Date(data.startsAt);
+    const endsAt = new Date(data.endsAt);
+    if (!Number.isFinite(startsAt.getTime()) || !Number.isFinite(endsAt.getTime()) || startsAt <= new Date() || endsAt <= startsAt) {
+      throw new BadRequestException('Reservation must have valid future start and end times.');
+    }
+    const duration = Math.ceil((endsAt.getTime() - startsAt.getTime()) / 60_000);
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const reservation = await tx.reservation.findUnique({ where: { id }, include: { participants: true } });
+        if (!reservation) throw new BadRequestException('Reservation not found.');
+        if (reservation.status !== 'RESERVED') throw new BadRequestException('Only active reservations can be edited.');
+        if (user.role === 'TRAINER' && reservation.trainerId !== user.id) throw new ForbiddenException('Trainers can only edit their own reservations.');
+        if (user.role === 'TRAINER' && data.trainerId !== undefined) throw new ForbiddenException('Trainers cannot reassign reservations.');
+
+        const trainerId = data.trainerId === undefined ? reservation.trainerId : data.trainerId;
+        const trainer = trainerId
+          ? await tx.profile.findFirst({ where: { id: trainerId, role: { in: ['TRAINER', 'ADMIN'] } }, select: { id: true, trainerRateCents: true } })
+          : null;
+        if (trainerId && !trainer) throw new BadRequestException('Selected trainer was not found.');
+
+        for (const participant of reservation.participants.filter((item) => item.creditUsed && item.creditMinutes > 0)) {
+          const release = await tx.trainingCredit.updateMany({ where: { profileId: participant.profileId, reservedMinutes: { gte: participant.creditMinutes } }, data: { reservedMinutes: { decrement: participant.creditMinutes } } });
+          if (release.count !== 1) throw new ConflictException('Reserved training credit changed. Please retry.');
+        }
+
+        if (reservation.paymentMethod === 'FREE_TRAINING') {
+          for (const participant of reservation.participants) {
+            const credit = await tx.trainingCredit.findUnique({ where: { profileId: participant.profileId } });
+            if (!credit || credit.balanceMinutes - credit.reservedMinutes < duration) throw new BadRequestException('Client has insufficient available training credit.');
+            const hold = await tx.trainingCredit.updateMany({ where: { profileId: participant.profileId, balanceMinutes: { gte: duration }, reservedMinutes: { lte: credit.balanceMinutes - duration } }, data: { reservedMinutes: { increment: duration } } });
+            if (hold.count !== 1) throw new ConflictException('Training credit changed while this reservation was being edited.');
+          }
+        }
+
+        const settings = await tx.clubSettings.findUnique({ where: { id: 1 } });
+        const trainerHourlyRate = trainer?.trainerRateCents ?? settings?.defaultTrainerRateCents ?? 0;
+        const participantProfiles = await tx.profile.findMany({ where: { id: { in: reservation.participants.map((item) => item.profileId) } }, select: { id: true, clientHourlyRateCents: true } });
+        const clientRates = new Map(participantProfiles.map((profile) => [profile.id, profile.clientHourlyRateCents]));
+        let totalPriceCents = 0;
+        for (const participant of reservation.participants) {
+          const hourlyRate = participant.memberPricingApplied
+            ? trainerHourlyRate
+            : clientRates.get(participant.profileId) ?? settings?.defaultHourlyRateCents ?? 0;
+          const priceCents = reservation.paymentMethod === 'CASH'
+            ? Math.round(hourlyRate * duration / 60)
+            : reservation.paymentMethod === 'FREE_TRAINING' ? 0 : participant.priceCents;
+          totalPriceCents += priceCents;
+          await tx.reservationParticipant.update({ where: { id: participant.id }, data: { priceCents, creditUsed: reservation.paymentMethod === 'FREE_TRAINING', creditMinutes: reservation.paymentMethod === 'FREE_TRAINING' ? duration : 0 } });
+        }
+
+        return tx.reservation.update({ where: { id }, data: { startsAt, endsAt, trainerId, priceCents: totalPriceCents }, include: { trainer: { select: { id: true, fullName: true } }, participants: { include: { profile: { select: { id: true, fullName: true } } } } } });
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {

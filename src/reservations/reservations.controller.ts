@@ -11,7 +11,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SettlementService } from './settlement.service';
 
 const createSchema = z.object({ trainerId: z.uuid().optional(), startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), participantIds: z.array(z.uuid()).min(1).max(12), memberParticipantIds: z.array(z.uuid()).max(12).default([]), paymentMethod: z.enum(['FREE_TRAINING','CASH','CARD','BANK_TRANSFER']).default('CASH'), priceCents: z.number().int().min(0).optional(), capacity: z.number().int().min(1).max(12).default(1) });
-const updateSchema = z.object({ startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), trainerId: z.uuid().nullable().optional() });
+const updateSchema = z.object({
+  startsAt: z.iso.datetime(),
+  endsAt: z.iso.datetime(),
+  trainerId: z.uuid().nullable(),
+  participantIds: z.array(z.uuid()).min(1).max(12),
+  memberParticipantIds: z.array(z.uuid()).max(12),
+  paymentMethod: z.enum(['FREE_TRAINING', 'CASH', 'CARD', 'BANK_TRANSFER']),
+});
 const cancellationSchema = z.object({ reason: z.string().trim().max(500).optional() });
 
 @Controller('reservations')
@@ -53,10 +60,12 @@ export class ReservationsController {
 
   @Get()
   @Roles('OWNER','ADMIN','TRAINER','CLIENT')
-  list(@CurrentUser() user: AuthenticatedUser, @Query('from') from?: string, @Query('to') to?: string) {
+  list(@CurrentUser() user: AuthenticatedUser, @Query('from') from?: string, @Query('to') to?: string, @Query('status') status?: string) {
+    if (status && !['RESERVED', 'CANCELLED', 'COMPLETED'].includes(status)) throw new BadRequestException('Invalid reservation status.');
     const where: Prisma.ReservationWhereInput = {
       ...(user.role === 'CLIENT' ? { participants: { some: { profileId: user.id } } } : user.role === 'TRAINER' ? { trainerId: user.id } : {}),
       ...(from || to ? { startsAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lt: new Date(to) } : {}) } } : {}),
+      ...(status ? { status: status as 'RESERVED' | 'CANCELLED' | 'COMPLETED' } : {}),
     };
     return this.prisma.reservation.findMany({ where, include: { trainer: { select: { id: true, fullName: true } }, participants: { include: { profile: { select: { id: true, fullName: true } } } } }, orderBy: { startsAt: 'asc' }, take: 200 });
   }
@@ -132,7 +141,7 @@ export class ReservationsController {
   }
 
   @Patch(':id')
-  @Roles('OWNER', 'ADMIN', 'TRAINER')
+  @Roles('OWNER', 'ADMIN')
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() user: AuthenticatedUser) {
     const parsed = updateSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((issue) => issue.message).join('; '));
@@ -149,10 +158,37 @@ export class ReservationsController {
         const reservation = await tx.reservation.findUnique({ where: { id }, include: { participants: true } });
         if (!reservation) throw new BadRequestException('Reservation not found.');
         if (reservation.status !== 'RESERVED') throw new BadRequestException('Only active reservations can be edited.');
-        if (user.role === 'TRAINER' && reservation.trainerId !== user.id) throw new ForbiddenException('Trainers can only edit their own reservations.');
-        if (user.role === 'TRAINER' && data.trainerId !== undefined) throw new ForbiddenException('Trainers cannot reassign reservations.');
+        if (user.role !== 'OWNER' && user.role !== 'ADMIN') throw new ForbiddenException('Only club administrators can edit reservations.');
 
-        const trainerId = data.trainerId === undefined ? reservation.trainerId : data.trainerId;
+        const participantIds = [...new Set(data.participantIds)];
+        const memberParticipantIds = [...new Set(data.memberParticipantIds)];
+        if (participantIds.length !== data.participantIds.length) throw new BadRequestException('Each client can only be added once to a reservation.');
+        if (memberParticipantIds.length !== data.memberParticipantIds.length || memberParticipantIds.some((participantId) => !participantIds.includes(participantId))) {
+          throw new BadRequestException('Member pricing can only be applied once to a selected client.');
+        }
+
+        const participants = await tx.profile.findMany({
+          where: { id: { in: participantIds }, role: 'CLIENT' },
+          select: { id: true, clientHourlyRateCents: true },
+        });
+        if (participants.length !== participantIds.length || participants.length > reservation.capacity) {
+          throw new BadRequestException('Selected clients are invalid or exceed the reservation capacity.');
+        }
+        if (memberParticipantIds.length) {
+          const membershipDay = new Date(Date.UTC(startsAt.getUTCFullYear(), startsAt.getUTCMonth(), startsAt.getUTCDate()));
+          const memberships = await tx.membership.findMany({
+            where: {
+              profileId: { in: memberParticipantIds },
+              status: 'ACTIVE',
+              validFrom: { lte: membershipDay },
+              OR: [{ validUntil: null }, { validUntil: { gte: membershipDay } }],
+            },
+            select: { profileId: true },
+          });
+          if (memberships.length !== memberParticipantIds.length) throw new BadRequestException('Selected client membership is not active on the reservation date.');
+        }
+
+        const trainerId = data.trainerId;
         const trainer = trainerId
           ? await tx.profile.findFirst({ where: { id: trainerId, role: { in: ['TRAINER', 'ADMIN'] } }, select: { id: true, trainerRateCents: true } })
           : null;
@@ -163,32 +199,44 @@ export class ReservationsController {
           if (release.count !== 1) throw new ConflictException('Reserved training credit changed. Please retry.');
         }
 
-        if (reservation.paymentMethod === 'FREE_TRAINING') {
-          for (const participant of reservation.participants) {
-            const credit = await tx.trainingCredit.findUnique({ where: { profileId: participant.profileId } });
+        if (data.paymentMethod === 'FREE_TRAINING') {
+          for (const participant of participants) {
+            const credit = await tx.trainingCredit.findUnique({ where: { profileId: participant.id } });
             if (!credit || credit.balanceMinutes - credit.reservedMinutes < duration) throw new BadRequestException('Client has insufficient available training credit.');
-            const hold = await tx.trainingCredit.updateMany({ where: { profileId: participant.profileId, balanceMinutes: { gte: duration }, reservedMinutes: { lte: credit.balanceMinutes - duration } }, data: { reservedMinutes: { increment: duration } } });
+            const hold = await tx.trainingCredit.updateMany({ where: { profileId: participant.id, balanceMinutes: { gte: duration }, reservedMinutes: { lte: credit.balanceMinutes - duration } }, data: { reservedMinutes: { increment: duration } } });
             if (hold.count !== 1) throw new ConflictException('Training credit changed while this reservation was being edited.');
           }
         }
 
         const settings = await tx.clubSettings.findUnique({ where: { id: 1 } });
         const trainerHourlyRate = trainer?.trainerRateCents ?? settings?.defaultTrainerRateCents ?? 0;
-        const participantProfiles = await tx.profile.findMany({ where: { id: { in: reservation.participants.map((item) => item.profileId) } }, select: { id: true, clientHourlyRateCents: true } });
-        const clientRates = new Map(participantProfiles.map((profile) => [profile.id, profile.clientHourlyRateCents]));
+        const existingParticipants = new Map(reservation.participants.map((participant) => [participant.profileId, participant]));
+        const retainedIds = participants.map((participant) => participant.id);
+        await tx.reservationParticipant.deleteMany({ where: { reservationId: id, profileId: { notIn: retainedIds } } });
         let totalPriceCents = 0;
-        for (const participant of reservation.participants) {
-          const hourlyRate = participant.memberPricingApplied
+        for (const participant of participants) {
+          const hourlyRate = memberParticipantIds.includes(participant.id)
             ? trainerHourlyRate
-            : clientRates.get(participant.profileId) ?? settings?.defaultHourlyRateCents ?? 0;
-          const priceCents = reservation.paymentMethod === 'CASH'
-            ? Math.round(hourlyRate * duration / 60)
-            : reservation.paymentMethod === 'FREE_TRAINING' ? 0 : participant.priceCents;
+            : participant.clientHourlyRateCents ?? settings?.defaultHourlyRateCents ?? 0;
+          const priceCents = data.paymentMethod === 'FREE_TRAINING'
+            ? 0
+            : Math.round(hourlyRate * duration / 60);
           totalPriceCents += priceCents;
-          await tx.reservationParticipant.update({ where: { id: participant.id }, data: { priceCents, creditUsed: reservation.paymentMethod === 'FREE_TRAINING', creditMinutes: reservation.paymentMethod === 'FREE_TRAINING' ? duration : 0 } });
+          const participantData = {
+            memberPricingApplied: memberParticipantIds.includes(participant.id),
+            priceCents,
+            creditUsed: data.paymentMethod === 'FREE_TRAINING',
+            creditMinutes: data.paymentMethod === 'FREE_TRAINING' ? duration : 0,
+          };
+          const existing = existingParticipants.get(participant.id);
+          if (existing) {
+            await tx.reservationParticipant.update({ where: { id: existing.id }, data: participantData });
+          } else {
+            await tx.reservationParticipant.create({ data: { reservationId: id, profileId: participant.id, ...participantData } });
+          }
         }
 
-        return tx.reservation.update({ where: { id }, data: { startsAt, endsAt, trainerId, priceCents: totalPriceCents }, include: { trainer: { select: { id: true, fullName: true } }, participants: { include: { profile: { select: { id: true, fullName: true } } } } } });
+        return tx.reservation.update({ where: { id }, data: { startsAt, endsAt, trainerId, paymentMethod: data.paymentMethod, priceCents: totalPriceCents }, include: { trainer: { select: { id: true, fullName: true } }, participants: { include: { profile: { select: { id: true, fullName: true } } } } } });
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {

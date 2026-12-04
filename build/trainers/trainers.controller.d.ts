@@ -30,6 +30,7 @@ export declare class TrainersController {
                 profileId: string;
                 priceCents: number;
                 reservationId: string;
+                memberPricingApplied: boolean;
                 creditUsed: boolean;
                 creditMinutes: number;
             })[];

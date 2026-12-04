@@ -98,6 +98,7 @@ export declare const ReservationParticipantScalarFieldEnum: {
     readonly id: "id";
     readonly reservationId: "reservationId";
     readonly profileId: "profileId";
+    readonly memberPricingApplied: "memberPricingApplied";
     readonly creditUsed: "creditUsed";
     readonly creditMinutes: "creditMinutes";
     readonly priceCents: "priceCents";

@@ -10,14 +10,14 @@ import type { AuthenticatedUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettlementService } from './settlement.service';
 
-const createSchema = z.object({ trainerId: z.uuid().optional(), startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), participantIds: z.array(z.uuid()).min(1).max(12), memberParticipantIds: z.array(z.uuid()).max(12).default([]), paymentMethod: z.enum(['FREE_TRAINING','CASH','CARD','BANK_TRANSFER']).default('CASH'), priceCents: z.number().int().min(0).optional(), capacity: z.number().int().min(1).max(12).default(1) });
+const createSchema = z.object({ trainerId: z.uuid().optional(), startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), participantIds: z.array(z.uuid()).min(1).max(12), memberParticipantIds: z.array(z.uuid()).max(12).default([]), paymentMethod: z.enum(['FREE_TRAINING','CASH']).default('CASH'), priceCents: z.number().int().min(0).optional(), capacity: z.number().int().min(1).max(12).default(1) });
 const updateSchema = z.object({
   startsAt: z.iso.datetime(),
   endsAt: z.iso.datetime(),
   trainerId: z.uuid().nullable(),
   participantIds: z.array(z.uuid()).min(1).max(12),
   memberParticipantIds: z.array(z.uuid()).max(12),
-  paymentMethod: z.enum(['FREE_TRAINING', 'CASH', 'CARD', 'BANK_TRANSFER']),
+  paymentMethod: z.enum(['FREE_TRAINING', 'CASH']),
 });
 const cancellationSchema = z.object({ reason: z.string().trim().max(500).optional() });
 

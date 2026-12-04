@@ -13,6 +13,7 @@ export declare class ClubReportController {
         completedMinutes: number;
         revenueCents: number;
         trainerPayCents: number;
+        profitCents: number;
     }>;
     trainer(user: AuthenticatedUser, id: string | undefined, from?: string, to?: string): Promise<{
         total: number;
@@ -56,6 +57,7 @@ export declare class ClubReportController {
                 profileId: string;
                 priceCents: number;
                 reservationId: string;
+                memberPricingApplied: boolean;
                 creditUsed: boolean;
                 creditMinutes: number;
             })[];

@@ -10,7 +10,7 @@ describe('ClientsController credit management', () => {
         profile: { findFirst: jest.fn() },
         trainingCredit: { upsert: jest.fn() },
     };
-    const controller = new clients_controller_1.ClientsController(prisma);
+    const controller = new clients_controller_1.ClientsController(prisma, {}, {});
     beforeEach(() => jest.clearAllMocks());
     it('adds hours to a client credit balance as minutes', async () => {
         prisma.profile.findFirst.mockResolvedValue({ id: 'client-id' });

@@ -20,9 +20,7 @@ exports.ReservationStatus = {
 };
 exports.PaymentMethod = {
     FREE_TRAINING: 'FREE_TRAINING',
-    CASH: 'CASH',
-    CARD: 'CARD',
-    BANK_TRANSFER: 'BANK_TRANSFER'
+    CASH: 'CASH'
 };
 exports.CancellationRequestStatus = {
     PENDING: 'PENDING',

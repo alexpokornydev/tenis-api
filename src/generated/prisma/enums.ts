@@ -40,9 +40,7 @@ export type ReservationStatus = (typeof ReservationStatus)[keyof typeof Reservat
 
 export const PaymentMethod = {
   FREE_TRAINING: 'FREE_TRAINING',
-  CASH: 'CASH',
-  CARD: 'CARD',
-  BANK_TRANSFER: 'BANK_TRANSFER'
+  CASH: 'CASH'
 } as const
 
 export type PaymentMethod = (typeof PaymentMethod)[keyof typeof PaymentMethod]

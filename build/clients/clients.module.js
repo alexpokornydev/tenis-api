@@ -9,10 +9,11 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.ClientsModule = void 0;
 const common_1 = require("@nestjs/common");
 const clients_controller_1 = require("./clients.controller");
+const supabase_admin_service_1 = require("./supabase-admin.service");
 const auth_module_1 = require("../auth/auth.module");
 let ClientsModule = class ClientsModule {
 };
 exports.ClientsModule = ClientsModule;
 exports.ClientsModule = ClientsModule = __decorate([
-    (0, common_1.Module)({ imports: [auth_module_1.AuthModule], controllers: [clients_controller_1.ClientsController] })
+    (0, common_1.Module)({ imports: [auth_module_1.AuthModule], controllers: [clients_controller_1.ClientsController], providers: [supabase_admin_service_1.SupabaseAdminService] })
 ], ClientsModule);

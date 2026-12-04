@@ -1,7 +1,17 @@
 import { PrismaService } from '../prisma/prisma.service';
+import { ProfileProvisioner } from '../auth/profile-provisioner';
+import { SupabaseAdminService } from './supabase-admin.service';
 export declare class ClientsController {
     private readonly prisma;
-    constructor(prisma: PrismaService);
+    private readonly supabaseAdmin;
+    private readonly provisioner;
+    constructor(prisma: PrismaService, supabaseAdmin: SupabaseAdminService, provisioner: ProfileProvisioner);
+    createAccount(body: unknown): Promise<{
+        id: string;
+        email: string;
+        fullName: string;
+        role: import("../generated/prisma/enums").UserRole;
+    }>;
     setMembership(id: string, body: unknown): Promise<{
         active: boolean;
         membership?: undefined;
@@ -75,6 +85,7 @@ export declare class ClientsController {
             profileId: string;
             priceCents: number;
             reservationId: string;
+            memberPricingApplied: boolean;
             creditUsed: boolean;
             creditMinutes: number;
         })[];

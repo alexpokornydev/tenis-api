@@ -21,8 +21,6 @@ export type ReservationStatus = (typeof ReservationStatus)[keyof typeof Reservat
 export declare const PaymentMethod: {
     readonly FREE_TRAINING: "FREE_TRAINING";
     readonly CASH: "CASH";
-    readonly CARD: "CARD";
-    readonly BANK_TRANSFER: "BANK_TRANSFER";
 };
 export type PaymentMethod = (typeof PaymentMethod)[keyof typeof PaymentMethod];
 export declare const CancellationRequestStatus: {

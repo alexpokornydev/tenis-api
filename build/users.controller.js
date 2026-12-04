@@ -18,6 +18,7 @@ const zod_1 = require("zod");
 const auth_guard_1 = require("./auth/auth.guard");
 const roles_guard_1 = require("./auth/roles.guard");
 const roles_1 = require("./auth/roles");
+const current_user_decorator_1 = require("./auth/current-user.decorator");
 const prisma_service_1 = require("./prisma/prisma.service");
 const roleSchema = zod_1.z.object({ role: zod_1.z.enum(['OWNER', 'ADMIN', 'TRAINER', 'CLIENT']) });
 let UsersController = class UsersController {
@@ -34,7 +35,9 @@ let UsersController = class UsersController {
             take: 500,
         });
     }
-    async setRole(id, body) {
+    async setRole(id, body, user) {
+        if (id === user.id)
+            throw new common_1.BadRequestException('You cannot change your own role.');
         const parsed = roleSchema.safeParse(body);
         if (!parsed.success)
             throw new common_1.BadRequestException('Role must be OWNER, ADMIN, TRAINER, or CLIENT.');
@@ -61,8 +64,9 @@ __decorate([
     (0, roles_1.Roles)('OWNER', 'ADMIN'),
     __param(0, (0, common_1.Param)('id', common_1.ParseUUIDPipe)),
     __param(1, (0, common_1.Body)()),
+    __param(2, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:paramtypes", [String, Object, Object]),
     __metadata("design:returntype", Promise)
 ], UsersController.prototype, "setRole", null);
 exports.UsersController = UsersController = __decorate([

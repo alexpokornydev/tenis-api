@@ -15,6 +15,7 @@ export declare class ReservationsController {
             clientHourlyRateCents: number | null;
             membership: {
                 status: import("../generated/prisma/enums").MembershipStatus;
+                validFrom: Date;
                 validUntil: Date | null;
             } | null;
             credit: {
@@ -56,6 +57,7 @@ export declare class ReservationsController {
                 profileId: string;
                 priceCents: number;
                 reservationId: string;
+                memberPricingApplied: boolean;
                 creditUsed: boolean;
                 creditMinutes: number;
             })[];
@@ -91,7 +93,7 @@ export declare class ReservationsController {
         reviewedAt: Date | null;
         reviewNote: string | null;
     })[]>;
-    list(user: AuthenticatedUser, from?: string, to?: string): Prisma.PrismaPromise<({
+    list(user: AuthenticatedUser, from?: string, to?: string, status?: string): Prisma.PrismaPromise<({
         trainer: {
             id: string;
             fullName: string;
@@ -107,6 +109,7 @@ export declare class ReservationsController {
             profileId: string;
             priceCents: number;
             reservationId: string;
+            memberPricingApplied: boolean;
             creditUsed: boolean;
             creditMinutes: number;
         })[];
@@ -142,6 +145,7 @@ export declare class ReservationsController {
             profileId: string;
             priceCents: number;
             reservationId: string;
+            memberPricingApplied: boolean;
             creditUsed: boolean;
             creditMinutes: number;
         })[];
@@ -177,6 +181,43 @@ export declare class ReservationsController {
             profileId: string;
             priceCents: number;
             reservationId: string;
+            memberPricingApplied: boolean;
+            creditUsed: boolean;
+            creditMinutes: number;
+        })[];
+    } & {
+        id: string;
+        updatedAt: Date;
+        createdAt: Date;
+        status: import("../generated/prisma/enums").ReservationStatus;
+        trainerId: string | null;
+        startsAt: Date;
+        endsAt: Date;
+        paymentMethod: import("../generated/prisma/enums").PaymentMethod;
+        priceCents: number;
+        capacity: number;
+        notes: string | null;
+        cancelledAt: Date | null;
+        cancelledBy: string | null;
+        createdBy: string;
+    }>;
+    update(id: string, body: unknown, user: AuthenticatedUser): Promise<{
+        trainer: {
+            id: string;
+            fullName: string;
+        } | null;
+        participants: ({
+            profile: {
+                id: string;
+                fullName: string;
+            };
+        } & {
+            id: string;
+            createdAt: Date;
+            profileId: string;
+            priceCents: number;
+            reservationId: string;
+            memberPricingApplied: boolean;
             creditUsed: boolean;
             creditMinutes: number;
         })[];
@@ -223,6 +264,7 @@ export declare class ReservationsController {
             profileId: string;
             priceCents: number;
             reservationId: string;
+            memberPricingApplied: boolean;
             creditUsed: boolean;
             creditMinutes: number;
         })[];

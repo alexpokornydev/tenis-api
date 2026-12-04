@@ -47,6 +47,23 @@ let AnnouncementsController = class AnnouncementsController {
             throw new common_1.NotFoundException('Announcement not found.');
         return { success: true, id };
     }
+    async update(id, body) {
+        const parsed = announcementSchema.safeParse(body);
+        if (!parsed.success)
+            throw new common_1.BadRequestException(parsed.error.issues.map((issue) => issue.message).join('; '));
+        const result = await this.prisma.announcement.updateMany({
+            where: { id },
+            data: {
+                title: parsed.data.title,
+                body: parsed.data.body,
+                audience: parsed.data.audience,
+                ...(parsed.data.publishedAt ? { publishedAt: new Date(parsed.data.publishedAt) } : {}),
+            },
+        });
+        if (!result.count)
+            throw new common_1.NotFoundException('Announcement not found.');
+        return this.prisma.announcement.findUniqueOrThrow({ where: { id }, include: { author: { select: { id: true, fullName: true } } } });
+    }
     create(body, user) {
         const parsed = announcementSchema.safeParse(body);
         if (!parsed.success)
@@ -80,6 +97,15 @@ __decorate([
     __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", Promise)
 ], AnnouncementsController.prototype, "remove", null);
+__decorate([
+    (0, common_1.Patch)(':id'),
+    (0, roles_1.Roles)('OWNER', 'ADMIN'),
+    __param(0, (0, common_1.Param)('id', common_1.ParseUUIDPipe)),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:returntype", Promise)
+], AnnouncementsController.prototype, "update", null);
 __decorate([
     (0, common_1.Post)(),
     (0, roles_1.Roles)('OWNER', 'ADMIN'),

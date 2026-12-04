@@ -135,4 +135,5 @@ describe('ReservationsController update', () => {
       data: expect.objectContaining({ paymentMethod: 'CASH', priceCents: 140_000 }),
     }));
   });
+
 });

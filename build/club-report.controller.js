@@ -44,7 +44,8 @@ let ClubReportController = class ClubReportController {
             const rate = reservation.trainer.trainerRateCents ?? settings?.defaultTrainerRateCents ?? 0;
             return sum + Math.round(rate * ((reservation.endsAt.getTime() - reservation.startsAt.getTime()) / 3_600_000));
         }, 0);
-        return { total, completed, upcoming, cancelled, activeMembers: members, completedMinutes, revenueCents, trainerPayCents };
+        const profitCents = revenueCents - trainerPayCents;
+        return { total, completed, upcoming, cancelled, activeMembers: members, completedMinutes, revenueCents, trainerPayCents, profitCents };
     }
     async trainer(user, id, from, to) {
         if (user.role === client_1.UserRole.TRAINER && id && id !== user.id)

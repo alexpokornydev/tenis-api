@@ -19,10 +19,45 @@ const auth_guard_1 = require("../auth/auth.guard");
 const roles_guard_1 = require("../auth/roles.guard");
 const roles_1 = require("../auth/roles");
 const prisma_service_1 = require("../prisma/prisma.service");
+const profile_provisioner_1 = require("../auth/profile-provisioner");
+const supabase_admin_service_1 = require("./supabase-admin.service");
 let ClientsController = class ClientsController {
     prisma;
-    constructor(prisma) {
+    supabaseAdmin;
+    provisioner;
+    constructor(prisma, supabaseAdmin, provisioner) {
         this.prisma = prisma;
+        this.supabaseAdmin = supabaseAdmin;
+        this.provisioner = provisioner;
+    }
+    async createAccount(body) {
+        const parsed = zod_1.z.object({
+            email: zod_1.z.string().trim().email().max(320),
+            fullName: zod_1.z.string().trim().min(2).max(120),
+            password: zod_1.z.string().min(8).max(128),
+            membership: zod_1.z.object({ validFrom: zod_1.z.iso.date(), validUntil: zod_1.z.iso.date().nullable().optional() }).optional(),
+        }).safeParse(body);
+        if (!parsed.success)
+            throw new common_1.BadRequestException(parsed.error.issues.map((issue) => issue.message).join('; '));
+        if (parsed.data.membership?.validUntil && parsed.data.membership.validUntil < parsed.data.membership.validFrom) {
+            throw new common_1.BadRequestException('Membership end date cannot be before its start date.');
+        }
+        const details = { ...parsed.data, email: parsed.data.email.toLowerCase(), fullName: parsed.data.fullName.trim() };
+        const identity = await this.supabaseAdmin.createUser(details);
+        try {
+            const profile = await this.provisioner.ensureProfile({ id: identity.id, email: identity.email, fullName: details.fullName });
+            if (details.membership) {
+                const validFrom = new Date(`${details.membership.validFrom}T00:00:00.000Z`);
+                const validUntil = details.membership.validUntil ? new Date(`${details.membership.validUntil}T00:00:00.000Z`) : null;
+                await this.prisma.membership.create({ data: { profileId: profile.id, type: 'annual', status: 'ACTIVE', validFrom, validUntil } });
+            }
+            return profile;
+        }
+        catch {
+            await this.prisma.profile.deleteMany({ where: { id: identity.id } }).catch(() => null);
+            await this.supabaseAdmin.deleteUser(identity.id);
+            throw new common_1.InternalServerErrorException('The login was created but the client profile could not be provisioned. Please retry.');
+        }
     }
     async setMembership(id, body) {
         const parsed = zod_1.z.object({ active: zod_1.z.boolean() }).safeParse(body);
@@ -104,6 +139,14 @@ let ClientsController = class ClientsController {
 };
 exports.ClientsController = ClientsController;
 __decorate([
+    (0, common_1.Post)(),
+    (0, roles_1.Roles)('OWNER', 'ADMIN'),
+    __param(0, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], ClientsController.prototype, "createAccount", null);
+__decorate([
     (0, common_1.Patch)(':id/membership'),
     (0, roles_1.Roles)('OWNER', 'ADMIN'),
     __param(0, (0, common_1.Param)('id', common_1.ParseUUIDPipe)),
@@ -149,5 +192,5 @@ __decorate([
 exports.ClientsController = ClientsController = __decorate([
     (0, common_1.Controller)('clients'),
     (0, common_1.UseGuards)(auth_guard_1.AuthGuard, roles_guard_1.RolesGuard),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, supabase_admin_service_1.SupabaseAdminService, profile_provisioner_1.ProfileProvisioner])
 ], ClientsController);

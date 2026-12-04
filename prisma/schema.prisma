@@ -30,8 +30,6 @@ enum ReservationStatus {
 enum PaymentMethod {
   FREE_TRAINING
   CASH
-  CARD
-  BANK_TRANSFER
 }
 
 enum CancellationRequestStatus {

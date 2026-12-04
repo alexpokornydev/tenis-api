@@ -22,6 +22,21 @@ export declare class AnnouncementsController {
         success: boolean;
         id: string;
     }>;
+    update(id: string, body: unknown): Promise<{
+        author: {
+            id: string;
+            fullName: string;
+        };
+    } & {
+        audience: string[];
+        id: string;
+        updatedAt: Date;
+        createdAt: Date;
+        title: string;
+        body: string;
+        publishedAt: Date | null;
+        authorId: string;
+    }>;
     create(body: unknown, user: AuthenticatedUser): import("../generated/prisma/models").Prisma__AnnouncementClient<{
         author: {
             id: string;

@@ -9,15 +9,15 @@ export declare class ReservationsController {
     options(user: AuthenticatedUser): Promise<{
         clients: {
             effectiveClientHourlyRateCents: number;
+            membership: {
+                validFrom: Date;
+                validUntil: Date | null;
+                status: import("../generated/prisma/enums").MembershipStatus;
+            } | null;
             id: string;
             email: string;
             fullName: string;
             clientHourlyRateCents: number | null;
-            membership: {
-                status: import("../generated/prisma/enums").MembershipStatus;
-                validFrom: Date;
-                validUntil: Date | null;
-            } | null;
             credit: {
                 balanceMinutes: number;
                 reservedMinutes: number;
@@ -31,9 +31,9 @@ export declare class ReservationsController {
         }[];
         settings: {
             id: number;
+            updatedAt: Date;
             defaultHourlyRateCents: number;
             defaultTrainerRateCents: number;
-            updatedAt: Date;
         } | {
             id: number;
             defaultHourlyRateCents: number;
@@ -55,22 +55,22 @@ export declare class ReservationsController {
                 id: string;
                 createdAt: Date;
                 profileId: string;
-                priceCents: number;
                 reservationId: string;
                 memberPricingApplied: boolean;
                 creditUsed: boolean;
                 creditMinutes: number;
+                priceCents: number;
             })[];
         } & {
             id: string;
-            updatedAt: Date;
             createdAt: Date;
+            updatedAt: Date;
             status: import("../generated/prisma/enums").ReservationStatus;
-            trainerId: string | null;
             startsAt: Date;
+            priceCents: number;
+            trainerId: string | null;
             endsAt: Date;
             paymentMethod: import("../generated/prisma/enums").PaymentMethod;
-            priceCents: number;
             capacity: number;
             notes: string | null;
             cancelledAt: Date | null;
@@ -86,8 +86,8 @@ export declare class ReservationsController {
         id: string;
         createdAt: Date;
         status: import("../generated/prisma/enums").CancellationRequestStatus;
-        reason: string | null;
         reservationId: string;
+        reason: string | null;
         requesterId: string;
         reviewedBy: string | null;
         reviewedAt: Date | null;
@@ -107,22 +107,58 @@ export declare class ReservationsController {
             id: string;
             createdAt: Date;
             profileId: string;
-            priceCents: number;
             reservationId: string;
             memberPricingApplied: boolean;
             creditUsed: boolean;
             creditMinutes: number;
+            priceCents: number;
         })[];
     } & {
         id: string;
-        updatedAt: Date;
         createdAt: Date;
+        updatedAt: Date;
         status: import("../generated/prisma/enums").ReservationStatus;
-        trainerId: string | null;
         startsAt: Date;
+        priceCents: number;
+        trainerId: string | null;
         endsAt: Date;
         paymentMethod: import("../generated/prisma/enums").PaymentMethod;
+        capacity: number;
+        notes: string | null;
+        cancelledAt: Date | null;
+        cancelledBy: string | null;
+        createdBy: string;
+    })[]>;
+    history(): Prisma.PrismaPromise<({
+        trainer: {
+            id: string;
+            fullName: string;
+        } | null;
+        participants: ({
+            profile: {
+                id: string;
+                fullName: string;
+            };
+        } & {
+            id: string;
+            createdAt: Date;
+            profileId: string;
+            reservationId: string;
+            memberPricingApplied: boolean;
+            creditUsed: boolean;
+            creditMinutes: number;
+            priceCents: number;
+        })[];
+    } & {
+        id: string;
+        createdAt: Date;
+        updatedAt: Date;
+        status: import("../generated/prisma/enums").ReservationStatus;
+        startsAt: Date;
         priceCents: number;
+        trainerId: string | null;
+        endsAt: Date;
+        paymentMethod: import("../generated/prisma/enums").PaymentMethod;
         capacity: number;
         notes: string | null;
         cancelledAt: Date | null;
@@ -143,22 +179,22 @@ export declare class ReservationsController {
             id: string;
             createdAt: Date;
             profileId: string;
-            priceCents: number;
             reservationId: string;
             memberPricingApplied: boolean;
             creditUsed: boolean;
             creditMinutes: number;
+            priceCents: number;
         })[];
     } & {
         id: string;
-        updatedAt: Date;
         createdAt: Date;
+        updatedAt: Date;
         status: import("../generated/prisma/enums").ReservationStatus;
-        trainerId: string | null;
         startsAt: Date;
+        priceCents: number;
+        trainerId: string | null;
         endsAt: Date;
         paymentMethod: import("../generated/prisma/enums").PaymentMethod;
-        priceCents: number;
         capacity: number;
         notes: string | null;
         cancelledAt: Date | null;
@@ -179,22 +215,22 @@ export declare class ReservationsController {
             id: string;
             createdAt: Date;
             profileId: string;
-            priceCents: number;
             reservationId: string;
             memberPricingApplied: boolean;
             creditUsed: boolean;
             creditMinutes: number;
+            priceCents: number;
         })[];
     } & {
         id: string;
-        updatedAt: Date;
         createdAt: Date;
+        updatedAt: Date;
         status: import("../generated/prisma/enums").ReservationStatus;
-        trainerId: string | null;
         startsAt: Date;
+        priceCents: number;
+        trainerId: string | null;
         endsAt: Date;
         paymentMethod: import("../generated/prisma/enums").PaymentMethod;
-        priceCents: number;
         capacity: number;
         notes: string | null;
         cancelledAt: Date | null;
@@ -215,22 +251,22 @@ export declare class ReservationsController {
             id: string;
             createdAt: Date;
             profileId: string;
-            priceCents: number;
             reservationId: string;
             memberPricingApplied: boolean;
             creditUsed: boolean;
             creditMinutes: number;
+            priceCents: number;
         })[];
     } & {
         id: string;
-        updatedAt: Date;
         createdAt: Date;
+        updatedAt: Date;
         status: import("../generated/prisma/enums").ReservationStatus;
-        trainerId: string | null;
         startsAt: Date;
+        priceCents: number;
+        trainerId: string | null;
         endsAt: Date;
         paymentMethod: import("../generated/prisma/enums").PaymentMethod;
-        priceCents: number;
         capacity: number;
         notes: string | null;
         cancelledAt: Date | null;
@@ -241,8 +277,8 @@ export declare class ReservationsController {
         id: string;
         createdAt: Date;
         status: import("../generated/prisma/enums").CancellationRequestStatus;
-        reason: string | null;
         reservationId: string;
+        reason: string | null;
         requesterId: string;
         reviewedBy: string | null;
         reviewedAt: Date | null;
@@ -262,22 +298,22 @@ export declare class ReservationsController {
             id: string;
             createdAt: Date;
             profileId: string;
-            priceCents: number;
             reservationId: string;
             memberPricingApplied: boolean;
             creditUsed: boolean;
             creditMinutes: number;
+            priceCents: number;
         })[];
     } & {
         id: string;
-        updatedAt: Date;
         createdAt: Date;
+        updatedAt: Date;
         status: import("../generated/prisma/enums").ReservationStatus;
-        trainerId: string | null;
         startsAt: Date;
+        priceCents: number;
+        trainerId: string | null;
         endsAt: Date;
         paymentMethod: import("../generated/prisma/enums").PaymentMethod;
-        priceCents: number;
         capacity: number;
         notes: string | null;
         cancelledAt: Date | null;
@@ -286,14 +322,14 @@ export declare class ReservationsController {
     }>;
     complete(id: string, user: AuthenticatedUser): Promise<{
         id: string;
-        updatedAt: Date;
         createdAt: Date;
+        updatedAt: Date;
         status: import("../generated/prisma/enums").ReservationStatus;
-        trainerId: string | null;
         startsAt: Date;
+        priceCents: number;
+        trainerId: string | null;
         endsAt: Date;
         paymentMethod: import("../generated/prisma/enums").PaymentMethod;
-        priceCents: number;
         capacity: number;
         notes: string | null;
         cancelledAt: Date | null;

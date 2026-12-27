@@ -10,14 +10,14 @@ export declare class SettlementService implements OnModuleInit, OnModuleDestroy 
     settleEnded(): Promise<void>;
     settle(id: string, now?: Date): Promise<{
         id: string;
-        updatedAt: Date;
         createdAt: Date;
+        updatedAt: Date;
         status: import("../generated/prisma/enums").ReservationStatus;
-        trainerId: string | null;
         startsAt: Date;
+        priceCents: number;
+        trainerId: string | null;
         endsAt: Date;
         paymentMethod: import("../generated/prisma/enums").PaymentMethod;
-        priceCents: number;
         capacity: number;
         notes: string | null;
         cancelledAt: Date | null;

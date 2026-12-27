@@ -1,6 +1,6 @@
-import { ReservationStatus } from './generated/prisma/client';
-import type { AuthenticatedUser } from './auth/auth.types';
-import { PrismaService } from './prisma/prisma.service';
+import type { AuthenticatedUser } from "./auth/auth.types";
+import { ReservationStatus } from "./generated/prisma/client";
+import { PrismaService } from "./prisma/prisma.service";
 export declare class ClubReportController {
     private readonly prisma;
     constructor(prisma: PrismaService);
@@ -55,22 +55,22 @@ export declare class ClubReportController {
                 id: string;
                 createdAt: Date;
                 profileId: string;
-                priceCents: number;
                 reservationId: string;
                 memberPricingApplied: boolean;
                 creditUsed: boolean;
                 creditMinutes: number;
+                priceCents: number;
             })[];
         } & {
             id: string;
-            updatedAt: Date;
             createdAt: Date;
+            updatedAt: Date;
             status: ReservationStatus;
-            trainerId: string | null;
             startsAt: Date;
+            priceCents: number;
+            trainerId: string | null;
             endsAt: Date;
             paymentMethod: import("./generated/prisma/enums").PaymentMethod;
-            priceCents: number;
             capacity: number;
             notes: string | null;
             cancelledAt: Date | null;

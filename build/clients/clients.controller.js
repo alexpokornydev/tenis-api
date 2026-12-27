@@ -99,6 +99,36 @@ let ClientsController = class ClientsController {
         });
         return { addedMinutes: minutes, credit };
     }
+    async removeCredit(id, body) {
+        const parsed = zod_1.z.union([
+            zod_1.z.object({ hours: zod_1.z.number().finite().positive().max(1000) }),
+            zod_1.z.object({ all: zod_1.z.literal(true) }),
+        ]).safeParse(body);
+        if (!parsed.success)
+            throw new common_1.BadRequestException('Provide a positive number of hours no greater than 1000, or set all to true.');
+        const client = await this.prisma.profile.findFirst({ where: { id, role: 'CLIENT' }, select: { id: true } });
+        if (!client)
+            throw new common_1.NotFoundException('Client not found.');
+        const credit = await this.prisma.trainingCredit.findUnique({ where: { profileId: id }, select: { balanceMinutes: true, reservedMinutes: true } });
+        if (!credit)
+            return { removedMinutes: 0, credit: null };
+        const availableMinutes = Math.max(0, credit.balanceMinutes - credit.reservedMinutes);
+        const minutes = 'all' in parsed.data ? availableMinutes : Math.round(parsed.data.hours * 60);
+        if (!('all' in parsed.data) && minutes < 1)
+            throw new common_1.BadRequestException('The credit amount is too small.');
+        if (minutes > availableMinutes)
+            throw new common_1.BadRequestException('Cannot remove hours reserved for active reservations.');
+        if (minutes === 0)
+            return { removedMinutes: 0, credit };
+        const updated = await this.prisma.trainingCredit.updateMany({
+            where: { profileId: id, balanceMinutes: credit.balanceMinutes, reservedMinutes: credit.reservedMinutes },
+            data: { balanceMinutes: { decrement: minutes } },
+        });
+        if (updated.count !== 1)
+            throw new common_1.ConflictException('Training credit changed. Please retry.');
+        const nextCredit = await this.prisma.trainingCredit.findUnique({ where: { profileId: id }, select: { balanceMinutes: true, reservedMinutes: true } });
+        return { removedMinutes: minutes, credit: nextCredit };
+    }
     async setClientRate(id, body) {
         const parsed = zod_1.z.object({ hourlyRate: zod_1.z.number().finite().nonnegative().max(100000).nullable() }).safeParse(body);
         if (!parsed.success)
@@ -115,7 +145,7 @@ let ClientsController = class ClientsController {
     }
     async get(id) {
         const [client, settings] = await Promise.all([
-            this.prisma.profile.findFirst({ where: { id, role: 'CLIENT' }, select: { id: true, email: true, fullName: true, phone: true, createdAt: true, clientHourlyRateCents: true, membership: true, credit: { select: { balanceMinutes: true, reservedMinutes: true } }, reservationsAsClient: { take: 10, orderBy: { reservation: { startsAt: 'desc' } }, include: { reservation: { include: { trainer: { select: { id: true, fullName: true } } } } } } } }),
+            this.prisma.profile.findFirst({ where: { id, role: 'CLIENT' }, select: { id: true, email: true, fullName: true, phone: true, createdAt: true, clientHourlyRateCents: true, membership: true, credit: { select: { balanceMinutes: true, reservedMinutes: true } }, reservationsAsClient: { take: 200, orderBy: { reservation: { startsAt: 'desc' } }, include: { reservation: { include: { trainer: { select: { id: true, fullName: true } }, participants: { include: { profile: { select: { id: true, fullName: true } } } } } } } } } }),
             this.prisma.clubSettings.findUnique({ where: { id: 1 } }),
         ]);
         if (!client)
@@ -164,6 +194,15 @@ __decorate([
     __metadata("design:paramtypes", [String, Object]),
     __metadata("design:returntype", Promise)
 ], ClientsController.prototype, "addCredit", null);
+__decorate([
+    (0, common_1.Patch)(':id/credit/remove'),
+    (0, roles_1.Roles)('OWNER', 'ADMIN'),
+    __param(0, (0, common_1.Param)('id', common_1.ParseUUIDPipe)),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:returntype", Promise)
+], ClientsController.prototype, "removeCredit", null);
 __decorate([
     (0, common_1.Patch)(':id/rate'),
     (0, roles_1.Roles)('OWNER', 'ADMIN'),

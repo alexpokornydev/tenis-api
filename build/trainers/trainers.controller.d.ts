@@ -28,22 +28,22 @@ export declare class TrainersController {
                 id: string;
                 createdAt: Date;
                 profileId: string;
-                priceCents: number;
                 reservationId: string;
                 memberPricingApplied: boolean;
                 creditUsed: boolean;
                 creditMinutes: number;
+                priceCents: number;
             })[];
         } & {
             id: string;
-            updatedAt: Date;
             createdAt: Date;
+            updatedAt: Date;
             status: import("../generated/prisma/enums").ReservationStatus;
-            trainerId: string | null;
             startsAt: Date;
+            priceCents: number;
+            trainerId: string | null;
             endsAt: Date;
             paymentMethod: import("../generated/prisma/enums").PaymentMethod;
-            priceCents: number;
             capacity: number;
             notes: string | null;
             cancelledAt: Date | null;

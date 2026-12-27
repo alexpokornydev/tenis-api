@@ -11,14 +11,14 @@ export declare class MeController {
         role: import("./generated/prisma/enums").UserRole;
         membership: {
             id: string;
-            updatedAt: Date;
             createdAt: Date;
-            profileId: string;
+            updatedAt: Date;
             type: string;
-            status: import("./generated/prisma/enums").MembershipStatus;
             validFrom: Date;
             validUntil: Date | null;
+            status: import("./generated/prisma/enums").MembershipStatus;
             annualFee: number;
+            profileId: string;
         } | null;
         credit: {
             balanceMinutes: number;
@@ -33,14 +33,14 @@ export declare class MeController {
         role: import("./generated/prisma/enums").UserRole;
         membership: {
             id: string;
-            updatedAt: Date;
             createdAt: Date;
-            profileId: string;
+            updatedAt: Date;
             type: string;
-            status: import("./generated/prisma/enums").MembershipStatus;
             validFrom: Date;
             validUntil: Date | null;
+            status: import("./generated/prisma/enums").MembershipStatus;
             annualFee: number;
+            profileId: string;
         } | null;
         credit: {
             balanceMinutes: number;

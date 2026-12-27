@@ -11,8 +11,8 @@ export declare class AnnouncementsController {
     } & {
         audience: string[];
         id: string;
-        updatedAt: Date;
         createdAt: Date;
+        updatedAt: Date;
         title: string;
         body: string;
         publishedAt: Date | null;
@@ -30,8 +30,8 @@ export declare class AnnouncementsController {
     } & {
         audience: string[];
         id: string;
-        updatedAt: Date;
         createdAt: Date;
+        updatedAt: Date;
         title: string;
         body: string;
         publishedAt: Date | null;
@@ -45,8 +45,8 @@ export declare class AnnouncementsController {
     } & {
         audience: string[];
         id: string;
-        updatedAt: Date;
         createdAt: Date;
+        updatedAt: Date;
         title: string;
         body: string;
         publishedAt: Date | null;

@@ -75,6 +75,14 @@ let ReservationsController = class ReservationsController {
         };
         return this.prisma.reservation.findMany({ where, include: { trainer: { select: { id: true, fullName: true } }, participants: { include: { profile: { select: { id: true, fullName: true } } } } }, orderBy: { startsAt: 'asc' }, take: 200 });
     }
+    history() {
+        return this.prisma.reservation.findMany({
+            where: { status: { in: ['CANCELLED', 'COMPLETED'] } },
+            include: { trainer: { select: { id: true, fullName: true } }, participants: { include: { profile: { select: { id: true, fullName: true } } } } },
+            orderBy: { startsAt: 'desc' },
+            take: 500,
+        });
+    }
     async get(id, user) {
         const reservation = await this.prisma.reservation.findUnique({ where: { id }, include: { trainer: { select: { id: true, fullName: true } }, participants: { include: { profile: { select: { id: true, fullName: true } } } } } });
         if (!reservation)
@@ -324,6 +332,13 @@ __decorate([
     __metadata("design:paramtypes", [Object, String, String, String]),
     __metadata("design:returntype", void 0)
 ], ReservationsController.prototype, "list", null);
+__decorate([
+    (0, common_1.Get)('history'),
+    (0, roles_1.Roles)('OWNER', 'ADMIN'),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", void 0)
+], ReservationsController.prototype, "history", null);
 __decorate([
     (0, common_1.Get)(':id'),
     (0, roles_1.Roles)('OWNER', 'ADMIN', 'TRAINER', 'CLIENT'),

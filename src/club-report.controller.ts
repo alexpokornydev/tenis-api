@@ -1,9 +1,9 @@
 import {
-    Controller,
-    ForbiddenException,
-    Get,
-    Query,
-    UseGuards,
+  Controller,
+  ForbiddenException,
+  Get,
+  Query,
+  UseGuards,
 } from "@nestjs/common";
 import { AuthGuard } from "./auth/auth.guard";
 import type { AuthenticatedUser } from "./auth/auth.types";
@@ -29,7 +29,10 @@ export class ClubReportController {
       await Promise.all([
         this.prisma.reservation.count({ where: { startsAt: range } }),
         this.prisma.reservation.count({
-          where: { status: ReservationStatus.COMPLETED, startsAt: range },
+          where: {
+            status: ReservationStatus.COMPLETED,
+            startsAt: range,
+          },
         }),
         this.prisma.reservation.count({
           where: {
@@ -47,7 +50,10 @@ export class ClubReportController {
           },
         }),
         this.prisma.reservation.findMany({
-          where: { status: ReservationStatus.COMPLETED, startsAt: range },
+          where: {
+            status: ReservationStatus.COMPLETED,
+            startsAt: range,
+          },
           include: {
             trainer: {
               select: { id: true, fullName: true, trainerRateCents: true },
@@ -74,7 +80,9 @@ export class ClubReportController {
       0,
     );
     const revenueCents = reservations.reduce(
-      (sum, reservation) => sum + reservation.priceCents,
+      (sum, reservation) =>
+        sum +
+        (reservation.paymentMethod === "CASH" ? reservation.priceCents : 0),
       0,
     );
     const trainerPayCents = reservations.reduce((sum, reservation) => {
@@ -83,14 +91,10 @@ export class ClubReportController {
         reservation.trainer.trainerRateCents ??
         settings?.defaultTrainerRateCents ??
         0;
-      return (
-        sum +
-        Math.round(
-          rate *
-            ((reservation.endsAt.getTime() - reservation.startsAt.getTime()) /
-              3_600_000),
-        )
-      );
+      const durationHours =
+        (reservation.endsAt.getTime() - reservation.startsAt.getTime()) /
+        3_600_000;
+      return sum + Math.round(rate * durationHours);
     }, 0);
     const profitCents = revenueCents - trainerPayCents;
     return {
@@ -177,13 +181,18 @@ export class ClubReportController {
     );
     const hourlyRate =
       trainer.trainerRateCents ?? settings?.defaultTrainerRateCents ?? 20000;
+    const payCents = completed.reduce((sum, item) => {
+      const durationHours =
+        (item.endsAt.getTime() - item.startsAt.getTime()) / 3_600_000;
+      return sum + Math.round(hourlyRate * durationHours);
+    }, 0);
     return {
       trainer: { ...trainer, effectiveTrainerRateCents: hourlyRate },
       total: reservations.length,
       completed: completed.length,
       upcoming: upcoming.length,
       completedMinutes,
-      payCents: Math.round((hourlyRate * completedMinutes) / 60),
+      payCents,
       reservations,
     };
   }

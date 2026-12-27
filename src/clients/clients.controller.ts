@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, InternalServerErrorException, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, InternalServerErrorException, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthGuard } from '../auth/auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -84,6 +84,34 @@ export class ClientsController {
     return { addedMinutes: minutes, credit };
   }
 
+  @Patch(':id/credit/remove')
+  @Roles('OWNER', 'ADMIN')
+  async removeCredit(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const parsed = z.union([
+      z.object({ hours: z.number().finite().positive().max(1000) }),
+      z.object({ all: z.literal(true) }),
+    ]).safeParse(body);
+    if (!parsed.success) throw new BadRequestException('Provide a positive number of hours no greater than 1000, or set all to true.');
+    const client = await this.prisma.profile.findFirst({ where: { id, role: 'CLIENT' }, select: { id: true } });
+    if (!client) throw new NotFoundException('Client not found.');
+
+    const credit = await this.prisma.trainingCredit.findUnique({ where: { profileId: id }, select: { balanceMinutes: true, reservedMinutes: true } });
+    if (!credit) return { removedMinutes: 0, credit: null };
+    const availableMinutes = Math.max(0, credit.balanceMinutes - credit.reservedMinutes);
+    const minutes = 'all' in parsed.data ? availableMinutes : Math.round(parsed.data.hours * 60);
+    if (!('all' in parsed.data) && minutes < 1) throw new BadRequestException('The credit amount is too small.');
+    if (minutes > availableMinutes) throw new BadRequestException('Cannot remove hours reserved for active reservations.');
+    if (minutes === 0) return { removedMinutes: 0, credit };
+
+    const updated = await this.prisma.trainingCredit.updateMany({
+      where: { profileId: id, balanceMinutes: credit.balanceMinutes, reservedMinutes: credit.reservedMinutes },
+      data: { balanceMinutes: { decrement: minutes } },
+    });
+    if (updated.count !== 1) throw new ConflictException('Training credit changed. Please retry.');
+    const nextCredit = await this.prisma.trainingCredit.findUnique({ where: { profileId: id }, select: { balanceMinutes: true, reservedMinutes: true } });
+    return { removedMinutes: minutes, credit: nextCredit };
+  }
+
   @Patch(':id/rate')
   @Roles('OWNER', 'ADMIN')
   async setClientRate(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
@@ -103,7 +131,7 @@ export class ClientsController {
   @Roles('OWNER', 'ADMIN')
   async get(@Param('id', ParseUUIDPipe) id: string) {
     const [client, settings] = await Promise.all([
-      this.prisma.profile.findFirst({ where: { id, role: 'CLIENT' }, select: { id: true, email: true, fullName: true, phone: true, createdAt: true, clientHourlyRateCents: true, membership: true, credit: { select: { balanceMinutes: true, reservedMinutes: true } }, reservationsAsClient: { take: 10, orderBy: { reservation: { startsAt: 'desc' } }, include: { reservation: { include: { trainer: { select: { id: true, fullName: true } } } } } } } }),
+      this.prisma.profile.findFirst({ where: { id, role: 'CLIENT' }, select: { id: true, email: true, fullName: true, phone: true, createdAt: true, clientHourlyRateCents: true, membership: true, credit: { select: { balanceMinutes: true, reservedMinutes: true } }, reservationsAsClient: { take: 200, orderBy: { reservation: { startsAt: 'desc' } }, include: { reservation: { include: { trainer: { select: { id: true, fullName: true } }, participants: { include: { profile: { select: { id: true, fullName: true } } } } } } } } } }),
       this.prisma.clubSettings.findUnique({ where: { id: 1 } }),
     ]);
     if (!client) throw new NotFoundException('Client not found.');

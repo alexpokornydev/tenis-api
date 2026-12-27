@@ -70,6 +70,17 @@ export class ReservationsController {
     return this.prisma.reservation.findMany({ where, include: { trainer: { select: { id: true, fullName: true } }, participants: { include: { profile: { select: { id: true, fullName: true } } } } }, orderBy: { startsAt: 'asc' }, take: 200 });
   }
 
+  @Get('history')
+  @Roles('OWNER', 'ADMIN')
+  history() {
+    return this.prisma.reservation.findMany({
+      where: { status: { in: ['CANCELLED', 'COMPLETED'] } },
+      include: { trainer: { select: { id: true, fullName: true } }, participants: { include: { profile: { select: { id: true, fullName: true } } } } },
+      orderBy: { startsAt: 'desc' },
+      take: 500,
+    });
+  }
+
   @Get(':id')
   @Roles('OWNER', 'ADMIN', 'TRAINER', 'CLIENT')
   async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {

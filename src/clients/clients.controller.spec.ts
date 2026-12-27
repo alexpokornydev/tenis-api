@@ -9,7 +9,7 @@ import { ClientsController } from './clients.controller';
 describe('ClientsController credit management', () => {
   const prisma = {
     profile: { findFirst: jest.fn() },
-    trainingCredit: { upsert: jest.fn() },
+    trainingCredit: { upsert: jest.fn(), findUnique: jest.fn(), updateMany: jest.fn() },
   };
   const controller = new ClientsController(
     prisma as unknown as PrismaService,
@@ -44,5 +44,30 @@ describe('ClientsController credit management', () => {
   it('rejects invalid hour amounts', async () => {
     await expect(controller.addCredit('client-id', { hours: 0 })).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.profile.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('removes hours only from the available credit balance', async () => {
+    prisma.profile.findFirst.mockResolvedValue({ id: 'client-id' });
+    prisma.trainingCredit.findUnique
+      .mockResolvedValueOnce({ balanceMinutes: 240, reservedMinutes: 60 })
+      .mockResolvedValueOnce({ balanceMinutes: 180, reservedMinutes: 60 });
+    prisma.trainingCredit.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(controller.removeCredit('client-id', { hours: 1 })).resolves.toEqual({
+      removedMinutes: 60,
+      credit: { balanceMinutes: 180, reservedMinutes: 60 },
+    });
+    expect(prisma.trainingCredit.updateMany).toHaveBeenCalledWith({
+      where: { profileId: 'client-id', balanceMinutes: 240, reservedMinutes: 60 },
+      data: { balanceMinutes: { decrement: 60 } },
+    });
+  });
+
+  it('rejects removing credit held for reservations', async () => {
+    prisma.profile.findFirst.mockResolvedValue({ id: 'client-id' });
+    prisma.trainingCredit.findUnique.mockResolvedValue({ balanceMinutes: 120, reservedMinutes: 60 });
+
+    await expect(controller.removeCredit('client-id', { hours: 1.5 })).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.trainingCredit.updateMany).not.toHaveBeenCalled();
   });
 });

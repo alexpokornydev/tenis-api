@@ -15,10 +15,18 @@ import { TrainersModule } from './trainers/trainers.module';
 import { ClubSettingsController } from './club-settings.controller';
 import { ClubReportController } from './club-report.controller';
 import { UsersController } from './users.controller';
+import { AppVersionController } from './app-version/app-version.controller';
+import { AppVersionGuard } from './app-version/app-version.guard';
+import { AppVersionPolicyService } from './app-version/app-version-policy.service';
 
 @Module({
   imports: [ConfigModule.forRoot({ isGlobal: true }), ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]), PrismaModule, AuthModule, ClientsModule, TrainersModule, ReservationsModule, AnnouncementsModule],
-  controllers: [HealthController, MeController, ClubSettingsController, ClubReportController, UsersController],
-  providers: [{ provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: ThrottlerGuard }],
+  controllers: [HealthController, MeController, ClubSettingsController, ClubReportController, UsersController, AppVersionController],
+  providers: [
+    AppVersionPolicyService,
+    { provide: APP_GUARD, useClass: AppVersionGuard },
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 export class AppModule {}

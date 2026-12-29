@@ -12,6 +12,7 @@ import { Roles } from "./auth/roles";
 import { RolesGuard } from "./auth/roles.guard";
 import { ReservationStatus, UserRole } from "./generated/prisma/client";
 import { PrismaService } from "./prisma/prisma.service";
+import { calculateClubFinancials, calculateTrainerPayCents } from "./finance/finance-calculator";
 
 @Controller("reports")
 @UseGuards(AuthGuard, RolesGuard)
@@ -46,6 +47,7 @@ export class ClubReportController {
         this.prisma.membership.count({
           where: {
             status: "ACTIVE",
+            validFrom: { lte: new Date() },
             OR: [{ validUntil: null }, { validUntil: { gte: new Date() } }],
           },
         }),
@@ -72,41 +74,19 @@ export class ClubReportController {
           },
         }),
       ]);
-    const completedMinutes = reservations.reduce(
-      (sum, reservation) =>
-        sum +
-        (reservation.endsAt.getTime() - reservation.startsAt.getTime()) /
-          60_000,
-      0,
+    const financials = calculateClubFinancials(
+      reservations,
+      settings?.defaultTrainerRateCents ?? 0,
     );
-    const revenueCents = reservations.reduce(
-      (sum, reservation) =>
-        sum +
-        (reservation.paymentMethod === "CASH" ? reservation.priceCents : 0),
-      0,
-    );
-    const trainerPayCents = reservations.reduce((sum, reservation) => {
-      if (!reservation.trainer) return sum;
-      const rate =
-        reservation.trainer.trainerRateCents ??
-        settings?.defaultTrainerRateCents ??
-        0;
-      const durationHours =
-        (reservation.endsAt.getTime() - reservation.startsAt.getTime()) /
-        3_600_000;
-      return sum + Math.round(rate * durationHours);
-    }, 0);
-    const profitCents = revenueCents - trainerPayCents;
     return {
       total,
       completed,
       upcoming,
       cancelled,
       activeMembers: members,
-      completedMinutes,
-      revenueCents,
-      trainerPayCents,
-      profitCents,
+      ...financials,
+      revenueCents: financials.cashTurnoverCents,
+      profitCents: financials.profitAfterTrainerPayCents,
     };
   }
 
@@ -181,11 +161,7 @@ export class ClubReportController {
     );
     const hourlyRate =
       trainer.trainerRateCents ?? settings?.defaultTrainerRateCents ?? 20000;
-    const payCents = completed.reduce((sum, item) => {
-      const durationHours =
-        (item.endsAt.getTime() - item.startsAt.getTime()) / 3_600_000;
-      return sum + Math.round(hourlyRate * durationHours);
-    }, 0);
+    const payCents = calculateTrainerPayCents(completed, hourlyRate);
     return {
       trainer: { ...trainer, effectiveTrainerRateCents: hourlyRate },
       total: reservations.length,

@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 
 const semverPattern = /^\d+\.\d+\.\d+$/;
+const releaseMinimumVersion = '1.3.1';
 
 export function isVersionSupported(currentVersion: string, minimumVersion: string) {
   if (!semverPattern.test(currentVersion) || !semverPattern.test(minimumVersion)) return false;
@@ -26,7 +27,9 @@ export class AppVersionPolicyService {
   async getMinimumVersion() {
     if (this.cachedMinimumVersion && Date.now() < this.cacheExpiresAt) return this.cachedMinimumVersion;
 
-    const configuredMinimum = this.config.get<string>('MINIMUM_APP_VERSION', '1.2.6');
+    const configuredMinimum = this.config.get<string>('MINIMUM_APP_VERSION', releaseMinimumVersion);
+    const candidates = [releaseMinimumVersion];
+    if (semverPattern.test(configuredMinimum)) candidates.push(configuredMinimum);
     try {
       const rows = await this.prisma.$queryRaw<Array<{ minimum_version: string }>>`
         SELECT minimum_version
@@ -35,20 +38,14 @@ export class AppVersionPolicyService {
         LIMIT 1
       `;
       const databaseMinimum = rows[0]?.minimum_version;
-      if (typeof databaseMinimum === 'string' && semverPattern.test(databaseMinimum)) {
-        this.cachedMinimumVersion = databaseMinimum;
-      } else {
-        this.cachedMinimumVersion = configuredMinimum;
-      }
+      if (typeof databaseMinimum === 'string' && semverPattern.test(databaseMinimum)) candidates.push(databaseMinimum);
     } catch {
       this.logger.warn(`Could not read app version policy; using configured minimum ${configuredMinimum}.`);
-      this.cachedMinimumVersion = configuredMinimum;
     }
 
-    if (!semverPattern.test(this.cachedMinimumVersion)) {
-      this.logger.error('MINIMUM_APP_VERSION must use major.minor.patch format.');
-      this.cachedMinimumVersion = '1.2.6';
-    }
+    this.cachedMinimumVersion = candidates.reduce((highest, candidate) =>
+      isVersionSupported(candidate, highest) ? candidate : highest,
+    releaseMinimumVersion);
     this.cacheExpiresAt = Date.now() + 30_000;
     return this.cachedMinimumVersion;
   }

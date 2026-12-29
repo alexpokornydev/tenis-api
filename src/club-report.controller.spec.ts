@@ -48,6 +48,10 @@ describe("ClubReportController", () => {
     expect(report.cancelled).toBe(1);
     expect(report.completedMinutes).toBe(22 * 60);
     expect(report.revenueCents).toBe(22 * 60000);
+    expect(report.cashTurnoverCents).toBe(22 * 60000);
+    expect(report.cashReservations).toBe(22);
+    expect(report.creditReservations).toBe(0);
+    expect(report.creditMinutesUsed).toBe(0);
     expect(report.trainerPayCents).toBe(22 * 20000);
     expect(report.profitCents).toBe(22 * 40000);
     expect(prisma.reservation.findMany).toHaveBeenCalledWith(
@@ -107,7 +111,7 @@ describe("ClubReportController", () => {
             startsAt,
             endsAt: new Date(startsAt.getTime() + 60 * 60_000),
             trainer: { trainerRateCents: 20000 },
-            participants: [{ priceCents: 0 }],
+            participants: [{ priceCents: 0, creditUsed: true, creditMinutes: 60 }],
           },
         ]),
       },
@@ -126,6 +130,9 @@ describe("ClubReportController", () => {
 
     expect(report.completedMinutes).toBe(60);
     expect(report.revenueCents).toBe(0);
+    expect(report.cashTurnoverCents).toBe(0);
+    expect(report.creditReservations).toBe(1);
+    expect(report.creditMinutesUsed).toBe(60);
     expect(report.trainerPayCents).toBe(20000);
     expect(report.profitCents).toBe(-20000);
   });

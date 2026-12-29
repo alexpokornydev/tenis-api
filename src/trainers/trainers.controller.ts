@@ -4,6 +4,7 @@ import { AuthGuard } from '../auth/auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles';
 import { PrismaService } from '../prisma/prisma.service';
+import { calculateTrainerPayCents } from '../finance/finance-calculator';
 
 @Controller('trainers')
 @UseGuards(AuthGuard, RolesGuard)
@@ -66,23 +67,32 @@ export class TrainersController {
         select: { trainerId: true, startsAt: true, endsAt: true },
       })
       : [];
-    const completedByTrainer = new Map<string, { completed: number; completedMinutes: number }>();
+    const trainerRates = new Map(trainers.map((trainer) => [
+      trainer.id,
+      trainer.trainerRateCents ?? defaultTrainerRateCents,
+    ]));
+    const completedByTrainer = new Map<string, { completed: number; completedMinutes: number; payCents: number }>();
     for (const reservation of completedReservations) {
       if (!reservation.trainerId) continue;
-      const stats = completedByTrainer.get(reservation.trainerId) ?? { completed: 0, completedMinutes: 0 };
+      const stats = completedByTrainer.get(reservation.trainerId) ?? { completed: 0, completedMinutes: 0, payCents: 0 };
+      const durationMs = reservation.endsAt.getTime() - reservation.startsAt.getTime();
       stats.completed += 1;
-      stats.completedMinutes += (reservation.endsAt.getTime() - reservation.startsAt.getTime()) / 60_000;
+      stats.completedMinutes += durationMs / 60_000;
+      stats.payCents += calculateTrainerPayCents(
+        [reservation],
+        trainerRates.get(reservation.trainerId) ?? defaultTrainerRateCents,
+      );
       completedByTrainer.set(reservation.trainerId, stats);
     }
     return trainers.map((trainer) => {
       const effectiveTrainerRateCents = trainer.trainerRateCents ?? defaultTrainerRateCents;
-      const stats = completedByTrainer.get(trainer.id) ?? { completed: 0, completedMinutes: 0 };
+      const stats = completedByTrainer.get(trainer.id) ?? { completed: 0, completedMinutes: 0, payCents: 0 };
       return {
         ...trainer,
         effectiveTrainerRateCents,
         completed: stats.completed,
         completedMinutes: stats.completedMinutes,
-        payCents: Math.round(effectiveTrainerRateCents * stats.completedMinutes / 60),
+        payCents: stats.payCents,
       };
     });
   }

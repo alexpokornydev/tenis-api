@@ -33,6 +33,8 @@ describe('finance calculator', () => {
       cashReservations: 1,
       creditReservations: 1,
       creditMinutesUsed: 90,
+      trainerReservations: 2,
+      trainerPaidMinutes: 150,
       trainerPayCents: 47_000,
          profitAfterTrainerPayCents: 103_000,
     });
@@ -46,6 +48,27 @@ describe('finance calculator', () => {
     });
 
     expect(calculateTrainerPayCents(sessions, 20_000)).toBe(666);
+  });
+
+  it('calculates 22 one-hour sessions at 200 CZK per hour as 4,400 CZK trainer pay', () => {
+    const start = new Date('2026-12-01T10:00:00.000Z');
+    const reservations = Array.from({ length: 22 }, (_, index) => {
+      const startsAt = new Date(start.getTime() + index * 60 * 60_000);
+      return {
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 60 * 60_000),
+        paymentMethod: 'CASH' as const,
+        priceCents: 60_000,
+        trainer: { trainerRateCents: 20_000 },
+        participants: [{ creditUsed: false, creditMinutes: 0, clientHourlyRateCents: 60_000 }],
+      };
+    });
+
+    const report = calculateClubFinancials(reservations, 20_000, 60_000);
+    expect(report.trainerReservations).toBe(22);
+    expect(report.trainerPaidMinutes).toBe(22 * 60);
+    expect(report.trainerPayCents).toBe(440_000);
+    expect(report.serviceTurnoverCents - report.trainerPayCents).toBe(880_000);
   });
 
     it('values credit use using each client\'s hourly rate and club fallback', () => {

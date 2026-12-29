@@ -56,6 +56,11 @@ export function calculateClubFinancials(
     const rate = reservation.trainer.trainerRateCents ?? defaultTrainerRateCents;
     return total + calculateTrainerPayCents([reservation], rate);
   }, 0);
+  const trainerReservations = reservations.filter((reservation) => reservation.trainer !== null);
+  const trainerPaidMinutes = trainerReservations.reduce(
+    (total, reservation) => total + Math.max(0, reservation.endsAt.getTime() - reservation.startsAt.getTime()) / 60_000,
+    0,
+  );
 
   return {
     completedMinutes,
@@ -65,6 +70,8 @@ export function calculateClubFinancials(
     cashReservations: cashReservations.length,
     creditReservations: creditReservations.length,
     creditMinutesUsed,
+    trainerReservations: trainerReservations.length,
+    trainerPaidMinutes,
     trainerPayCents,
     profitAfterTrainerPayCents: cashTurnoverCents + creditValueCents - trainerPayCents,
   };

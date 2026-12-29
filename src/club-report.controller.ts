@@ -57,6 +57,7 @@ export class ClubReportController {
           where: {
             status: ReservationStatus.COMPLETED,
             startsAt: range,
+            endsAt: { lte: reportAt },
           },
           include: {
             trainer: {
@@ -95,7 +96,7 @@ export class ClubReportController {
       cancelled,
       activeMembers: members,
       ...financials,
-      revenueCents: financials.cashTurnoverCents,
+      revenueCents: financials.serviceTurnoverCents,
       profitCents: financials.profitAfterTrainerPayCents,
     };
   }

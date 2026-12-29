@@ -23,6 +23,7 @@ export class ClubReportController {
   @Roles("OWNER", "ADMIN")
   async club(@Query("from") from?: string, @Query("to") to?: string) {
     const range = this.range(from, to);
+    const reportAt = new Date();
     const settings = await this.prisma.clubSettings.findUnique({
       where: { id: 1 },
     });
@@ -33,6 +34,7 @@ export class ClubReportController {
           where: {
             status: ReservationStatus.COMPLETED,
             startsAt: range,
+            endsAt: { lte: reportAt },
           },
         }),
         this.prisma.reservation.count({
@@ -75,8 +77,16 @@ export class ClubReportController {
         }),
       ]);
     const financials = calculateClubFinancials(
-      reservations,
+      reservations.map((reservation) => ({
+        ...reservation,
+        participants: reservation.participants.map((participant) => ({
+          creditUsed: participant.creditUsed,
+          creditMinutes: participant.creditMinutes,
+          clientHourlyRateCents: participant.profile?.clientHourlyRateCents ?? null,
+        })),
+      })),
       settings?.defaultTrainerRateCents ?? 0,
+      settings?.defaultHourlyRateCents ?? 0,
     );
     return {
       total,
@@ -111,6 +121,7 @@ export class ClubReportController {
         reservations: [],
       };
     const range = this.range(from, to);
+    const reportAt = new Date();
     const [trainer, reservations, settings] = await Promise.all([
       this.prisma.profile.findFirst({
         where: {
@@ -147,7 +158,7 @@ export class ClubReportController {
         reservations: [],
       };
     const completed = reservations.filter(
-      (item) => item.status === ReservationStatus.COMPLETED,
+      (item) => item.status === ReservationStatus.COMPLETED && item.endsAt <= reportAt,
     );
     const upcoming = reservations.filter(
       (item) =>

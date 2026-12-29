@@ -13,7 +13,7 @@ describe("ClubReportController", () => {
         `2026-12-${String(index + 1).padStart(2, "0")}T11:00:00.000Z`,
       ),
       trainer: { trainerRateCents: 20000 },
-      participants: [{ priceCents: 0 }],
+      participants: [{ priceCents: 0, creditUsed: false, creditMinutes: 0, profile: { clientHourlyRateCents: 60000 } }],
     }));
     const prisma = {
       reservation: {
@@ -31,11 +31,7 @@ describe("ClubReportController", () => {
         findMany: jest.fn().mockResolvedValue(completedReservations),
       },
       membership: { count: jest.fn().mockResolvedValue(0) },
-      clubSettings: {
-        findUnique: jest
-          .fn()
-          .mockResolvedValue({ defaultTrainerRateCents: 20000 }),
-      },
+      clubSettings: { findUnique: jest.fn().mockResolvedValue({ defaultTrainerRateCents: 20000, defaultHourlyRateCents: 60000 }) },
     } as unknown as PrismaService;
 
     const report = await new ClubReportController(prisma).club(
@@ -59,6 +55,7 @@ describe("ClubReportController", () => {
         where: expect.objectContaining({
           status: "COMPLETED",
           startsAt: expect.any(Object),
+          endsAt: { lte: expect.any(Date) },
         }),
       }),
     );
@@ -111,16 +108,12 @@ describe("ClubReportController", () => {
             startsAt,
             endsAt: new Date(startsAt.getTime() + 60 * 60_000),
             trainer: { trainerRateCents: 20000 },
-            participants: [{ priceCents: 0, creditUsed: true, creditMinutes: 60 }],
+            participants: [{ priceCents: 0, creditUsed: true, creditMinutes: 60, profile: { clientHourlyRateCents: 60000 } }],
           },
         ]),
       },
       membership: { count: jest.fn().mockResolvedValue(0) },
-      clubSettings: {
-        findUnique: jest
-          .fn()
-          .mockResolvedValue({ defaultTrainerRateCents: 20000 }),
-      },
+      clubSettings: { findUnique: jest.fn().mockResolvedValue({ defaultTrainerRateCents: 20000, defaultHourlyRateCents: 50000 }) },
     } as unknown as PrismaService;
 
     const report = await new ClubReportController(prisma).club(
@@ -129,11 +122,13 @@ describe("ClubReportController", () => {
     );
 
     expect(report.completedMinutes).toBe(60);
-    expect(report.revenueCents).toBe(0);
+    expect(report.revenueCents).toBe(60_000);
     expect(report.cashTurnoverCents).toBe(0);
+    expect(report.creditValueCents).toBe(60_000);
+    expect(report.serviceTurnoverCents).toBe(60_000);
     expect(report.creditReservations).toBe(1);
     expect(report.creditMinutesUsed).toBe(60);
     expect(report.trainerPayCents).toBe(20000);
-    expect(report.profitCents).toBe(-20000);
+    expect(report.profitCents).toBe(40_000);
   });
 });

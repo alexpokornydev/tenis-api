@@ -60,10 +60,11 @@ export class TrainersController {
       this.prisma.clubSettings.findUnique({ where: { id: 1 } }),
     ]);
     const defaultTrainerRateCents = settings?.defaultTrainerRateCents ?? 20000;
+    const reportAt = new Date();
     const trainerIds = trainers.map(({ id }) => id);
     const completedReservations = trainerIds.length
       ? await this.prisma.reservation.findMany({
-        where: { trainerId: { in: trainerIds }, status: 'COMPLETED' },
+        where: { trainerId: { in: trainerIds }, status: 'COMPLETED', endsAt: { lte: reportAt } },
         select: { trainerId: true, startsAt: true, endsAt: true },
       })
       : [];
